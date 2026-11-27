@@ -7,9 +7,9 @@ def clean_name(name:str,position:int)->str:
     name = name.strip()
     name = re.sub(r"\s+", "_", name)   
     if not name:
-        name = f"column_{position}"
+        name = f"col_{position}"
     if name[0].isdigit():
-        name = f"column_{position}_{name}"
+        name = f"col_{position}_{name}"
 
     return name
 

@@ -30,5 +30,34 @@ def clean_column_names(columns) -> list[str]:
 def load_csv(path:str):
     df = pd.read_csv(path)
     df.columns = clean_column_names(df.columns)
+    for col in df.columns:
+        df[col] = try_numeric(df[col])
     return df
+
+THRESHOLD = 0.9  # at least 90% of non-missing values must parse as numbers
+MISSING = {"", "n/a", "na", "null", "none", "-", "nan"}
+
+
+def try_numeric(series: pd.Series) -> pd.Series:
+    # Already numeric: nothing to do
+    if pd.api.types.is_numeric_dtype(series):
+        return series
+
+    # Work on a copy as text. `series` itself is never modified.
+    text = series.astype("string").str.strip()
+
+    # Placeholders like "N/A" count as missing, not as bad values
+    text = text.mask(text.str.lower().isin(MISSING))
+
+    present = text.notna().sum()          # values that are really there
+    if present == 0:
+        return series
+
+    cleaned = text.str.replace(r"[$,%]", "", regex=True)
+    numeric = pd.to_numeric(cleaned, errors="coerce")
+    converted = numeric.notna().sum()     # values that parsed
+
+    if converted / present >= THRESHOLD:
+        return numeric.astype("float64")
+    return series
 

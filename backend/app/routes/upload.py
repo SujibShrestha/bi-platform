@@ -2,8 +2,8 @@ from fastapi import APIRouter, UploadFile, HTTPException
 import pandas as pd
 import re
 
-from app.services.ingestion import clean_column_names, clean_dataframe, try_numeric, clean_name
-from app.services.loader import load_df
+from app.services.ingestion import  clean_dataframe, clean_name
+from app.services.loader import load_df, unique_table_name
 
 
 
@@ -25,12 +25,11 @@ def table_name_from(filename: str | None) -> str:
 async def upload(file: UploadFile):
     if file.content_type != "text/csv":
         raise HTTPException(status_code=400, detail="Invalid file type. Only CSV files are allowed.")
-
     try:
         df = clean_dataframe(pd.read_csv(file.file))
-
-        table = table_name_from(file.filename)
+        base = table_name_from(file.filename)
+        table = unique_table_name("ws_1", base)   # TODO: hardcoded workspace
+        load_df(df, "ws_1", table)
         return {"table": table, "rows": len(df), "columns": list(df.columns)}
-
     except Exception as e:
         raise HTTPException(status_code=400, detail=f"Error reading CSV file: {str(e)}")

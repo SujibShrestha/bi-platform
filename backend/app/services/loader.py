@@ -1,4 +1,5 @@
 from app.db.session import direct_engine
+from sqlalchemy import text
 
 def pg_type(dtype)->str:
     if dtype == "int64":
@@ -34,3 +35,21 @@ def load_df(df, schema: str, table: str):
         raise
     finally:
         raw.close()
+
+def table_exists(schema: str, table: str) -> bool:
+    with direct_engine.connect() as conn:
+        row = conn.execute(
+            text("SELECT 1 FROM information_schema.tables "
+                 "WHERE table_schema = :s AND table_name = :t"),
+            {"s": schema, "t": table},
+        ).first()
+    return row is not None
+
+def unique_table_name(schema: str, table: str) -> str:
+    if not table_exists(schema, table):
+        return table
+    for n in range(2, 1000):
+        candidate = f"{table}_{n}"
+        if not table_exists(schema, candidate):
+            return candidate
+    raise RuntimeError(f"Could not find unique name for {schema}.{table}")

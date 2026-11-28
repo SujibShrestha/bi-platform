@@ -27,12 +27,7 @@ def clean_column_names(columns) -> list[str]:
         result.append(name)
     return result
 
-def load_csv(path:str):
-    df = pd.read_csv(path)
-    df.columns = clean_column_names(df.columns)
-    for col in df.columns:
-        df[col] = try_numeric(df[col])
-    return df
+
 
 THRESHOLD = 0.9  # at least 90% of non-missing values must parse as numbers
 MISSING = {"", "n/a", "na", "null", "none", "-", "nan"}
@@ -64,3 +59,12 @@ def try_numeric(series: pd.Series) -> pd.Series:
         return numeric.astype("float64")
     return series
 
+def clean_dataframe(df: pd.DataFrame) -> pd.DataFrame:
+    df.columns = clean_column_names(df.columns)
+    for col in df.columns:
+        df[col] = try_numeric(df[col])
+    return df
+
+
+def load_csv(path: str) -> pd.DataFrame:
+    return clean_dataframe(pd.read_csv(path))

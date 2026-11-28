@@ -30,3 +30,13 @@ def test_numeric_with_commas_and_missing():
 def test_text_column_unchanged():
     s = pd.Series(["Ram", "Sita", "Hari"])
     assert try_numeric(s).equals(s)
+
+
+def test_zip_codes_keep_leading_zeros():
+    s = pd.Series(["00123", "00456"])
+    assert try_numeric(s).equals(s)
+
+
+def test_decimal_with_leading_zero_converts():
+    result = try_numeric(pd.Series(["0.5", "100", "25"]))
+    assert result.iloc[0] == 0.5

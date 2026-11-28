@@ -49,6 +49,9 @@ def try_numeric(series: pd.Series) -> pd.Series:
     # Placeholders like "N/A" count as missing, not as bad values
     text = text.mask(text.str.lower().isin(MISSING))
 
+    if text.dropna().str.match(r"^0\d").any():
+        return series
+
     present = text.notna().sum()          # values that are really there
     if present == 0:
         return series

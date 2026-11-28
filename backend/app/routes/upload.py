@@ -4,12 +4,9 @@ import re
 
 from app.services.ingestion import  clean_dataframe, clean_name
 from app.services.loader import load_df, unique_table_name
-
-
+from app.services.profiler import profile_dataframe
 
 router = APIRouter()
-
-
 
 def table_name_from(filename: str | None) -> str:
     if not filename:
@@ -30,6 +27,6 @@ async def upload(file: UploadFile):
         base = table_name_from(file.filename)
         table = unique_table_name("ws_1", base)   # TODO: hardcoded workspace
         load_df(df, "ws_1", table)
-        return {"table": table, "rows": len(df), "columns": list(df.columns)}
+        return {"table": table, "rows": len(df), "columns":profile_dataframe(df)}
     except Exception as e:
         raise HTTPException(status_code=400, detail=f"Error reading CSV file: {str(e)}")

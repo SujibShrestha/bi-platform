@@ -16,19 +16,6 @@ def table_columns(table: str) -> list[tuple[str, str]]:
     return [(name, dtype) for name, dtype in rows]
 
 
-def preview_rows(table: str, limit: int) -> dict | None:
-    if not table_columns(table):
-        return None
-
-    with reader_engine.connect() as conn:
-        # table is validated by valid_identifier(); identifiers can't be bound params.
-        result = conn.execute(
-            text(f'SELECT * FROM "{SCHEMA}"."{table}" LIMIT :limit'),
-            {"limit": limit},
-        )
-        return {"columns": list(result.keys()), "rows": [list(row) for row in result]}
-
-
 def run_sql(sql: str) -> dict:
     # The row cap and timeout are enforced here, not trusted to the model.
     wrapped = f"SELECT * FROM (\n{sql}\n) AS _q LIMIT {MAX_ROWS}"

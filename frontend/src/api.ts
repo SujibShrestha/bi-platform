@@ -40,10 +40,6 @@ export function uploadCsv(file: File): Promise<UploadResult> {
   return request<UploadResult>('/upload', { method: 'POST', body })
 }
 
-export function fetchRows(table: string, limit = 50): Promise<TablePreview> {
-  return request<TablePreview>(`/tables/${encodeURIComponent(table)}/rows?limit=${limit}`)
-}
-
 export function askQuestion(table: string, question: string): Promise<AskResult> {
   return request<AskResult>('/ask', {
     method: 'POST',

@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import type { ChangeEvent, FormEvent } from 'react'
-import { askQuestion, fetchRows, uploadCsv } from './api'
+import { askQuestion, uploadCsv } from './api'
 import type { AskResult, ColumnProfile, TablePreview, UploadResult } from './api'
 import './App.css'
 
@@ -101,10 +101,6 @@ function App() {
   const [error, setError] = useState<string | null>(null)
   const [result, setResult] = useState<UploadResult | null>(null)
 
-  const [preview, setPreview] = useState<TablePreview | null>(null)
-  const [previewError, setPreviewError] = useState<string | null>(null)
-  const [previewLoading, setPreviewLoading] = useState(false)
-
   const [question, setQuestion] = useState('')
   const [asking, setAsking] = useState(false)
   const [answer, setAnswer] = useState<AskResult | null>(null)
@@ -121,8 +117,6 @@ function App() {
 
     setLoading(true)
     setError(null)
-    setPreview(null)
-    setPreviewError(null)
     setAnswer(null)
     setAskError(null)
     try {
@@ -131,15 +125,6 @@ function App() {
       setFile(null)
       // Reset the input so picking the same file again still fires onChange.
       if (inputRef.current) inputRef.current.value = ''
-
-      setPreviewLoading(true)
-      try {
-        setPreview(await fetchRows(uploaded.table))
-      } catch (err) {
-        setPreviewError(err instanceof Error ? err.message : 'Could not load preview.')
-      } finally {
-        setPreviewLoading(false)
-      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Upload failed.')
     } finally {
@@ -251,21 +236,6 @@ function App() {
                 </div>
               )}
             </div>
-
-            {previewError && (
-              <p className="error" role="alert">
-                {previewError}
-              </p>
-            )}
-            {previewLoading && <p className="hint">Loading preview…</p>}
-            {preview && (
-              <>
-                <h3 className="ask-heading">
-                  Preview · first {rowFormat.format(preview.rows.length)} rows
-                </h3>
-                <DataTable preview={preview} />
-              </>
-            )}
           </section>
         )}
       </main>

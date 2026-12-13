@@ -203,10 +203,6 @@
   margin: 0 0 12px;
 }
 
-.table-wrap + .ask-heading {
-  margin-top: 28px;
-}
-
 .ask-form {
   display: flex;
   gap: 10px;

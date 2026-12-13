@@ -1,6 +1,5 @@
 from fastapi import FastAPI
 from app.routes.upload import router as upload_router
-from app.routes.tables import router as tables_router
 from app.routes.ask import router as ask_router
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -16,7 +15,6 @@ app.add_middleware(
 )
 
 app.include_router(upload_router)
-app.include_router(tables_router)
 app.include_router(ask_router)
 
 

@@ -1,8 +1,24 @@
 import { useRef, useState } from 'react'
 import type { ChangeEvent, FormEvent } from 'react'
-import { askQuestion, uploadCsv } from './api'
-import type { AskResult, ColumnProfile, TablePreview, UploadResult } from './api'
-import './App.css'
+import { MessageSquare } from 'lucide-react'
+
+import { askQuestion, uploadCsv } from '@/api'
+import type { AskResult, ColumnProfile } from '@/api'
+import { AppSidebar } from '@/components/app-sidebar'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { SidebarInset, SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table'
+import { TooltipProvider } from '@/components/ui/tooltip'
+import { createChat } from '@/types'
+import type { Chat } from '@/types'
 
 const rowFormat = new Intl.NumberFormat()
 
@@ -18,228 +34,312 @@ function cellText(value: string | number | boolean | null) {
 
 function ProfileTable({ columns }: { columns: ColumnProfile[] }) {
   return (
-    <div className="table-wrap">
-      <table>
-        <caption className="sr-only">Column profile</caption>
-        <thead>
-          <tr>
-            <th scope="col">Column</th>
-            <th scope="col">Type</th>
-            <th scope="col" className="numeric">
-              Nulls
-            </th>
-            <th scope="col" className="numeric">
-              Distinct
-            </th>
-            <th scope="col" className="numeric">
-              Min
-            </th>
-            <th scope="col" className="numeric">
-              Max
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {columns.map((col) => (
-            <tr key={col.name}>
-              <td className="mono">{col.name}</td>
-              <td className="mono type">{col.type}</td>
-              <td className="numeric">{rowFormat.format(col.nulls)}</td>
-              <td className="numeric">{rowFormat.format(col.distinct)}</td>
-              <td className="numeric">
-                {col.min === null ? '—' : formatValue(col.min)}
-              </td>
-              <td className="numeric">
-                {col.max === null ? '—' : formatValue(col.max)}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <Table aria-label="Column profile" className="text-sm">
+      <TableHeader>
+        <TableRow>
+          <TableHead>Column</TableHead>
+          <TableHead>Type</TableHead>
+          <TableHead className="text-right">Nulls</TableHead>
+          <TableHead className="text-right">Distinct</TableHead>
+          <TableHead className="text-right">Min</TableHead>
+          <TableHead className="text-right">Max</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {columns.map((column) => (
+          <TableRow key={column.name}>
+            <TableCell className="font-mono text-xs">{column.name}</TableCell>
+            <TableCell className="font-mono text-xs text-muted-foreground">
+              {column.type}
+            </TableCell>
+            <TableCell className="text-right tabular-nums">
+              {rowFormat.format(column.nulls)}
+            </TableCell>
+            <TableCell className="text-right tabular-nums">
+              {rowFormat.format(column.distinct)}
+            </TableCell>
+            <TableCell className="text-right tabular-nums">
+              {column.min === null ? '—' : formatValue(column.min)}
+            </TableCell>
+            <TableCell className="text-right tabular-nums">
+              {column.max === null ? '—' : formatValue(column.max)}
+            </TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
   )
 }
 
-function DataTable({ preview }: { preview: TablePreview }) {
+function ResultTable({ answer }: { answer: AskResult }) {
   return (
-    <div className="table-wrap">
-      <table>
-        <caption className="sr-only">Query result</caption>
-        <thead>
-          <tr>
-            {preview.columns.map((column) => (
-              <th scope="col" key={column} className="mono">
+    <div className="overflow-x-auto rounded-md border">
+      <Table aria-label="Query result" className="text-sm">
+        <TableHeader>
+          <TableRow>
+            {answer.columns.map((column) => (
+              <TableHead key={column} className="font-mono text-xs">
                 {column}
-              </th>
+              </TableHead>
             ))}
-          </tr>
-        </thead>
-        <tbody>
-          {preview.rows.length === 0 ? (
-            <tr>
-              <td colSpan={preview.columns.length}>No rows.</td>
-            </tr>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {answer.rows.length === 0 ? (
+            <TableRow>
+              <TableCell colSpan={answer.columns.length} className="text-muted-foreground">
+                No rows.
+              </TableCell>
+            </TableRow>
           ) : (
-            preview.rows.map((row, rowIndex) => (
-              <tr key={rowIndex}>
+            answer.rows.map((row, rowIndex) => (
+              <TableRow key={rowIndex}>
                 {row.map((value, cellIndex) => (
-                  <td key={cellIndex}>{cellText(value)}</td>
+                  <TableCell key={cellIndex} className="whitespace-nowrap tabular-nums">
+                    {cellText(value)}
+                  </TableCell>
                 ))}
-              </tr>
+              </TableRow>
             ))
           )}
-        </tbody>
-      </table>
+        </TableBody>
+      </Table>
     </div>
   )
 }
 
 function App() {
-  const inputRef = useRef<HTMLInputElement>(null)
+  const fileInputRef = useRef<HTMLInputElement>(null)
+  const [chats, setChats] = useState<Chat[]>(() => [createChat()])
+  const [activeId, setActiveId] = useState<string>(() => chats[0].id)
   const [file, setFile] = useState<File | null>(null)
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [result, setResult] = useState<UploadResult | null>(null)
-
+  const [uploadingFor, setUploadingFor] = useState<string | null>(null)
+  const [uploadError, setUploadError] = useState<string | null>(null)
   const [question, setQuestion] = useState('')
-  const [asking, setAsking] = useState(false)
-  const [answer, setAnswer] = useState<AskResult | null>(null)
+  const [askingFor, setAskingFor] = useState<string | null>(null)
   const [askError, setAskError] = useState<string | null>(null)
+
+  const active = chats.find((chat) => chat.id === activeId) ?? chats[0]
+  const isUploading = uploadingFor === active.id
+  const isAsking = askingFor === active.id
+
+  function updateChat(id: string, update: (chat: Chat) => Chat) {
+    setChats((prev) => prev.map((chat) => (chat.id === id ? update(chat) : chat)))
+  }
+
+  function resetInputs() {
+    setFile(null)
+    setQuestion('')
+    setUploadError(null)
+    setAskError(null)
+    if (fileInputRef.current) fileInputRef.current.value = ''
+  }
+
+  function handleNew() {
+    const chat = createChat()
+    setChats((prev) => [chat, ...prev])
+    setActiveId(chat.id)
+    resetInputs()
+  }
+
+  function handleSelect(id: string) {
+    setActiveId(id)
+    resetInputs()
+  }
+
+  function handleDelete(id: string) {
+    const remaining = chats.filter((chat) => chat.id !== id)
+    const next = remaining.length > 0 ? remaining : [createChat()]
+    setChats(next)
+    if (id === activeId) setActiveId(next[0].id)
+    resetInputs()
+  }
 
   function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
     setFile(event.target.files?.[0] ?? null)
-    setError(null)
+    setUploadError(null)
   }
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleUpload(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!file) return
 
-    setLoading(true)
-    setError(null)
-    setAnswer(null)
-    setAskError(null)
+    const chatId = active.id
+    setUploadingFor(chatId)
+    setUploadError(null)
     try {
-      const uploaded = await uploadCsv(file)
-      setResult(uploaded)
+      const dataset = await uploadCsv(file)
+      updateChat(chatId, (chat) => ({ ...chat, dataset, title: dataset.table }))
       setFile(null)
-      // Reset the input so picking the same file again still fires onChange.
-      if (inputRef.current) inputRef.current.value = ''
+      if (fileInputRef.current) fileInputRef.current.value = ''
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Upload failed.')
+      setUploadError(err instanceof Error ? err.message : 'Upload failed.')
     } finally {
-      setLoading(false)
+      setUploadingFor(null)
     }
   }
 
   async function handleAsk(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!result || !question.trim()) return
+    const text = question.trim()
+    if (!active.dataset || !text) return
 
-    setAsking(true)
+    const chatId = active.id
+    const table = active.dataset.table
+    setAskingFor(chatId)
     setAskError(null)
-    setAnswer(null)
     try {
-      setAnswer(await askQuestion(result.table, question.trim()))
+      const answer = await askQuestion(table, text)
+      updateChat(chatId, (chat) => ({
+        ...chat,
+        messages: [
+          ...chat.messages,
+          { id: crypto.randomUUID(), question: text, answer },
+        ],
+      }))
+      setQuestion('')
     } catch (err) {
       setAskError(err instanceof Error ? err.message : 'Could not answer that.')
     } finally {
-      setAsking(false)
+      setAskingFor(null)
     }
   }
 
   return (
-    <>
-      <header className="app-header">
-        <div className="shell">
-          <h1>BI Platform</h1>
-          <p>Upload a CSV, then ask questions about it in plain English.</p>
-        </div>
-      </header>
+    <TooltipProvider>
+      <SidebarProvider>
+        <AppSidebar
+          chats={chats}
+          activeId={active.id}
+          onSelect={handleSelect}
+          onNew={handleNew}
+          onDelete={handleDelete}
+        />
 
-      <main className="app-main shell">
-        <form className="upload-card" onSubmit={handleSubmit}>
-          <div className="field">
-            <label htmlFor="csv-file">CSV file</label>
-            <input
-              ref={inputRef}
-              id="csv-file"
-              type="file"
-              accept=".csv,text/csv"
-              onChange={handleFileChange}
-              disabled={loading}
-            />
-            <p className="hint">
-              {file ? file.name : 'Choose a single .csv file, up to one at a time.'}
-            </p>
-          </div>
+        <SidebarInset className="h-svh min-w-0 overflow-hidden">
+          <header className="flex h-14 shrink-0 items-center gap-2 border-b px-4">
+            <SidebarTrigger className="-ml-1" />
+            <span className="h-4 w-px bg-border" />
+            <h1 className="truncate text-sm font-medium">{active.title}</h1>
+            {active.dataset && (
+              <span className="ml-auto hidden font-mono text-xs text-muted-foreground sm:inline">
+                ws_1.{active.dataset.table}
+              </span>
+            )}
+          </header>
 
-          <button type="submit" className="primary" disabled={!file || loading} aria-busy={loading}>
-            {loading ? 'Uploading…' : 'Upload'}
-          </button>
+          <div className="flex min-h-0 flex-1 flex-col">
+            <div className="flex-1 overflow-y-auto">
+              <div className="mx-auto flex w-full max-w-4xl flex-col gap-6 p-4 md:p-6">
+                {!active.dataset ? (
+                  <div className="rounded-lg border p-6">
+                    <h2 className="text-base font-semibold">Upload a CSV</h2>
+                    <p className="mt-1 text-sm text-muted-foreground">
+                      The file becomes a table in this chat. Then ask questions about it.
+                    </p>
+                    <form onSubmit={handleUpload} className="mt-4 flex flex-col gap-3">
+                      <label htmlFor="csv-file" className="sr-only">
+                        CSV file
+                      </label>
+                      <Input
+                        ref={fileInputRef}
+                        id="csv-file"
+                        type="file"
+                        accept=".csv,text/csv"
+                        onChange={handleFileChange}
+                        disabled={isUploading}
+                        className="h-10 cursor-pointer file:mr-3 file:rounded-md file:border-0 file:bg-secondary file:px-3 file:py-1 file:text-xs file:font-medium file:text-secondary-foreground"
+                      />
+                      <div className="flex items-center gap-3">
+                        <Button type="submit" disabled={!file || isUploading} aria-busy={isUploading}>
+                          {isUploading ? 'Uploading…' : 'Upload'}
+                        </Button>
+                        {file && (
+                          <span className="truncate text-xs text-muted-foreground">
+                            {file.name}
+                          </span>
+                        )}
+                      </div>
+                    </form>
+                    {uploadError && (
+                      <p role="alert" className="mt-3 text-sm text-destructive">
+                        {uploadError}
+                      </p>
+                    )}
+                  </div>
+                ) : (
+                  <>
+                    <div className="rounded-lg border p-4">
+                      <div className="flex flex-wrap items-baseline justify-between gap-2">
+                        <p className="font-mono text-sm font-medium">
+                          ws_1.{active.dataset.table}
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                          {rowFormat.format(active.dataset.rows)} rows ·{' '}
+                          {active.dataset.columns.length} columns
+                        </p>
+                      </div>
+                      <div className="mt-4">
+                        <ProfileTable columns={active.dataset.columns} />
+                      </div>
+                    </div>
 
-          {error && (
-            <p className="error" role="alert">
-              {error}
-            </p>
-          )}
-        </form>
+                    {active.messages.length === 0 && (
+                      <p className="flex items-center gap-2 text-sm text-muted-foreground">
+                        <MessageSquare className="size-4" />
+                        Ask a question below to start analysing this data.
+                      </p>
+                    )}
 
-        {result && (
-          <section className="result" aria-labelledby="result-heading">
-            <h2 id="result-heading">
-              Loaded into <code>ws_1.{result.table}</code>
-            </h2>
-            <p className="summary">
-              {rowFormat.format(result.rows)} rows · {result.columns.length} columns
-            </p>
-            <ProfileTable columns={result.columns} />
-
-            <div className="ask-card">
-              <h3 className="ask-heading">Ask a question</h3>
-              <form className="ask-form" onSubmit={handleAsk}>
-                <label htmlFor="question" className="sr-only">
-                  Question about this data
-                </label>
-                <input
-                  id="question"
-                  type="text"
-                  value={question}
-                  onChange={(event) => setQuestion(event.target.value)}
-                  placeholder="Which month had the highest sales?"
-                  disabled={asking}
-                  maxLength={1000}
-                />
-                <button
-                  type="submit"
-                  className="primary"
-                  disabled={!question.trim() || asking}
-                  aria-busy={asking}
-                >
-                  {asking ? 'Thinking…' : 'Ask'}
-                </button>
-              </form>
-
-              {askError && (
-                <p className="error" role="alert">
-                  {askError}
-                </p>
-              )}
-              {asking && <p className="hint">Writing and running SQL…</p>}
-
-              {answer && (
-                <div className="answer">
-                  <pre className="sql">
-                    <code>{answer.sql}</code>
-                  </pre>
-                  <DataTable preview={answer} />
-                </div>
-              )}
+                    {active.messages.map((message) => (
+                      <div key={message.id} className="space-y-3">
+                        <p className="text-sm font-medium">{message.question}</p>
+                        <pre className="overflow-x-auto rounded-md border bg-muted/50 p-3 font-mono text-xs leading-relaxed">
+                          <code>{message.answer.sql}</code>
+                        </pre>
+                        <ResultTable answer={message.answer} />
+                      </div>
+                    ))}
+                  </>
+                )}
+              </div>
             </div>
-          </section>
-        )}
-      </main>
-    </>
+
+            {active.dataset && (
+              <form
+                onSubmit={handleAsk}
+                className="shrink-0 border-t bg-background p-3 md:p-4"
+              >
+                <div className="mx-auto flex w-full max-w-4xl items-center gap-2">
+                  <Input
+                    value={question}
+                    onChange={(event) => setQuestion(event.target.value)}
+                    placeholder="e.g. Which month had the highest sales?"
+                    aria-label="Question about this data"
+                    disabled={isAsking}
+                  />
+                  <Button
+                    type="submit"
+                    disabled={!question.trim() || isAsking}
+                    aria-busy={isAsking}
+                  >
+                    {isAsking ? 'Thinking…' : 'Ask'}
+                  </Button>
+                </div>
+                {askError && (
+                  <p
+                    role="alert"
+                    className="mx-auto mt-2 w-full max-w-4xl text-sm text-destructive"
+                  >
+                    {askError}
+                  </p>
+                )}
+              </form>
+            )}
+          </div>
+        </SidebarInset>
+      </SidebarProvider>
+    </TooltipProvider>
   )
 }
 

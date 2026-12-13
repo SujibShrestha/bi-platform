@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import type { ChangeEvent, FormEvent } from 'react'
 import { MessageSquare } from 'lucide-react'
 
-import { askQuestion, uploadCsv } from '@/api'
+import { askQuestion, deleteTable, uploadCsv } from '@/api'
 import type { AskResult, ColumnProfile } from '@/api'
 import { AppSidebar } from '@/components/app-sidebar'
 import { Button } from '@/components/ui/button'
@@ -118,6 +118,8 @@ function App() {
   const [question, setQuestion] = useState('')
   const [askingFor, setAskingFor] = useState<string | null>(null)
   const [askError, setAskError] = useState<string | null>(null)
+  const [deletingId, setDeletingId] = useState<string | null>(null)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
 
   const active = chats.find((chat) => chat.id === activeId) ?? chats[0]
   const isUploading = uploadingFor === active.id
@@ -132,6 +134,7 @@ function App() {
     setQuestion('')
     setUploadError(null)
     setAskError(null)
+    setDeleteError(null)
     if (fileInputRef.current) fileInputRef.current.value = ''
   }
 
@@ -147,12 +150,26 @@ function App() {
     resetInputs()
   }
 
-  function handleDelete(id: string) {
-    const remaining = chats.filter((chat) => chat.id !== id)
-    const next = remaining.length > 0 ? remaining : [createChat()]
-    setChats(next)
-    if (id === activeId) setActiveId(next[0].id)
-    resetInputs()
+  async function handleDelete(id: string) {
+    const chat = chats.find((item) => item.id === id)
+    if (!chat || deletingId) return
+
+    setDeletingId(id)
+    setDeleteError(null)
+    try {
+      // Drop the chat's table before removing it, so no orphan data is left behind.
+      if (chat.dataset) await deleteTable(chat.dataset.table)
+
+      const remaining = chats.filter((item) => item.id !== id)
+      const next = remaining.length > 0 ? remaining : [createChat()]
+      setChats(next)
+      setActiveId((current) => (current === id ? next[0].id : current))
+      resetInputs()
+    } catch (err) {
+      setDeleteError(err instanceof Error ? err.message : 'Could not delete this chat.')
+    } finally {
+      setDeletingId(null)
+    }
   }
 
   function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
@@ -231,6 +248,14 @@ function App() {
           <div className="flex min-h-0 flex-1 flex-col">
             <div className="flex-1 overflow-y-auto">
               <div className="mx-auto flex w-full max-w-4xl flex-col gap-6 p-4 md:p-6">
+                {deleteError && (
+                  <p
+                    role="alert"
+                    className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive"
+                  >
+                    {deleteError}
+                  </p>
+                )}
                 {!active.dataset ? (
                   <div className="rounded-lg border p-6">
                     <h2 className="text-base font-semibold">Upload a CSV</h2>

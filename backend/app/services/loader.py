@@ -53,3 +53,8 @@ def unique_table_name(schema: str, table: str) -> str:
         if not table_exists(schema, candidate):
             return candidate
     raise RuntimeError(f"Could not find unique name for {schema}.{table}")
+
+
+def drop_table(schema: str, table: str) -> None:
+    with direct_engine.begin() as conn:
+        conn.execute(text(f'DROP TABLE IF EXISTS "{schema}"."{table}"'))

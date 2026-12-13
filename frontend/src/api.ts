@@ -31,6 +31,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     if (typeof data?.detail === 'string') message = data.detail
     throw new Error(message)
   }
+  if (res.status === 204) return undefined as T
   return res.json()
 }
 
@@ -46,4 +47,8 @@ export function askQuestion(table: string, question: string): Promise<AskResult>
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ table, question }),
   })
+}
+
+export function deleteTable(table: string): Promise<void> {
+  return request<void>(`/tables/${encodeURIComponent(table)}`, { method: 'DELETE' })
 }

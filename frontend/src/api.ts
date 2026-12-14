@@ -13,12 +13,12 @@ export type UploadResult = {
   columns: ColumnProfile[]
 }
 
-export type TablePreview = {
+export type AskResult = {
+  answer: string
+  sql: string | null
   columns: string[]
   rows: (string | number | boolean | null)[][]
 }
-
-export type AskResult = TablePreview & { sql: string }
 
 const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:8000'
 

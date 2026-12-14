@@ -31,8 +31,8 @@ function shortLabel(value: string) {
 }
 
 export function ResultChart({ columns, rows }: { columns: string[]; rows: ChartRow[] }) {
-  const [type, setType] = useState<ChartType>('bar')
   const chart = chartPoints(columns, rows)
+  const [type, setType] = useState<ChartType>(chart?.autoType ?? 'bar')
   if (!chart) return null
 
   const config = {
@@ -76,7 +76,11 @@ export function ResultChart({ columns, rows }: { columns: string[]; rows: ChartR
             />
             <YAxis tickLine={false} axisLine={false} width={52} />
             <ChartTooltip content={<ChartTooltipContent />} />
-            <Bar dataKey="value" fill="var(--color-value)" radius={[4, 4, 0, 0]} />
+            <Bar dataKey="value" fill="var(--color-value)" radius={[4, 4, 0, 0]}>
+              {chart.points.map((_, index) => (
+                <Cell key={index} fill={COLORS[index % COLORS.length]} />
+              ))}
+            </Bar>
           </BarChart>
         ) : type === 'line' ? (
           <LineChart accessibilityLayer data={chart.points}>
@@ -102,8 +106,8 @@ export function ResultChart({ columns, rows }: { columns: string[]; rows: ChartR
           <PieChart accessibilityLayer>
             <ChartTooltip content={<ChartTooltipContent nameKey="label" />} />
             <Pie data={chart.points} dataKey="value" nameKey="label" strokeWidth={2} />
-            {chart.points.map((point, index) => (
-              <Cell key={point.label} fill={COLORS[index % COLORS.length]} />
+            {chart.points.map((_, index) => (
+              <Cell key={index} fill={COLORS[index % COLORS.length]} />
             ))}
           </PieChart>
         )}

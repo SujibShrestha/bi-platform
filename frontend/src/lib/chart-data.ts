@@ -7,9 +7,22 @@ export type ChartData = {
   valueName: string
   labelName: string
   total: number
+  autoType: 'bar' | 'line'
 }
 
 export const MAX_POINTS = 30
+
+const TIME_NAME = /(^|_)(date|time|year|month|day|week|quarter|period)(_|$)|_at$/i
+const TIME_VALUE =
+  /^(\d{4}[-/]\d{1,2}([-/]\d{1,2})?([T ].*)?|(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\w*|\d{1,2}:\d{2})/i
+
+// Time-like labels read better as a line; categories as bars.
+function isTemporal(labelName: string, labels: string[]) {
+  if (TIME_NAME.test(labelName)) return true
+  if (labels.length === 0) return false
+  const matches = labels.filter((label) => TIME_VALUE.test(label.trim())).length
+  return matches / labels.length >= 0.8
+}
 
 // Picks the first numeric column as the series and a label column for the axis.
 export function chartPoints(columns: string[], rows: ChartRow[]): ChartData | null {
@@ -46,5 +59,11 @@ export function chartPoints(columns: string[], rows: ChartRow[]): ChartData | nu
     valueName: columns[valueIndex],
     labelName: labelIndex === -1 ? 'Row' : columns[labelIndex],
     total: rows.length,
+    autoType: isTemporal(
+      labelIndex === -1 ? '' : columns[labelIndex],
+      points.map((point) => point.label),
+    )
+      ? 'line'
+      : 'bar',
   }
 }

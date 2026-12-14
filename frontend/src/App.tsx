@@ -328,14 +328,19 @@ function App() {
                     {active.messages.map((message) => (
                       <div key={message.id} className="space-y-3">
                         <p className="text-sm font-medium">{message.question}</p>
-                        <pre className="overflow-x-auto rounded-md border bg-muted/50 p-3 font-mono text-xs leading-relaxed">
-                          <code>{message.answer.sql}</code>
-                        </pre>
-                        <ResultChart
-                          columns={message.answer.columns}
-                          rows={message.answer.rows}
-                        />
-                        <ResultTable answer={message.answer} />
+                        <p className="whitespace-pre-wrap text-sm">{message.answer.answer}</p>
+                        {message.answer.sql !== null && (
+                          <>
+                            <pre className="overflow-x-auto rounded-md border bg-muted/50 p-3 font-mono text-xs leading-relaxed">
+                              <code>{message.answer.sql}</code>
+                            </pre>
+                            <ResultChart
+                              columns={message.answer.columns}
+                              rows={message.answer.rows}
+                            />
+                            <ResultTable answer={message.answer} />
+                          </>
+                        )}
                       </div>
                     ))}
                   </>

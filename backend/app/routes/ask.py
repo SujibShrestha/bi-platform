@@ -3,9 +3,9 @@ import logging
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from app.services.ai import generate_sql
-from app.services.reader import run_sql, table_columns
-from app.services.sql import prepare_sql, valid_identifier
+from app.services.ai import analyze
+from app.services.reader import sample_rows, table_columns
+from app.services.sql import valid_identifier
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -26,19 +26,15 @@ def ask(req: AskRequest):
         raise HTTPException(status_code=404, detail="Table not found")
 
     try:
-        sql = prepare_sql(generate_sql(req.table, columns, req.question))
-    except RuntimeError as exc:  # missing API key
-        raise HTTPException(status_code=503, detail=str(exc))
-    except ValueError as exc:  # model output is not a usable SELECT
-        raise HTTPException(status_code=400, detail=str(exc))
+        sample = sample_rows(req.table)
+    except Exception as exc:
+        logger.exception("Could not sample table %s", req.table)
+        raise HTTPException(status_code=500, detail="Could not read the table.") from exc
 
     try:
-        result = run_sql(sql)
-    except Exception:
-        logger.exception("Generated query failed for table %s: %s", req.table, sql)
-        raise HTTPException(
-            status_code=400,
-            detail="The generated query failed. Try rephrasing the question.",
-        )
+        result = analyze(req.table, columns, sample, req.question)
+    except RuntimeError as exc:
+        logger.exception("Model call failed for table %s", req.table)
+        raise HTTPException(status_code=503, detail=str(exc))
 
-    return {"sql": sql, **result}
+    return result

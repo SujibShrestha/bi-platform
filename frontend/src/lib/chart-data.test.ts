@@ -48,6 +48,62 @@ test('returns null when there is nothing numeric to plot', () => {
   assert.equal(chartPoints([], []), null)
 })
 
+test('picks a line chart for time-like labels', () => {
+  assert.equal(
+    chartPoints(
+      ['month', 'sales'],
+      [
+        ['Jan', 10],
+        ['Feb', 20],
+      ],
+    )?.autoType,
+    'line',
+  )
+  assert.equal(
+    chartPoints(
+      ['year', 'sales'],
+      [
+        [2024, 10],
+        [2025, 20],
+      ],
+    )?.autoType,
+    'line',
+  )
+  assert.equal(
+    chartPoints(
+      ['created_at', 'amount'],
+      [
+        ['2025-01-01', 10],
+        ['2025-02-01', 20],
+      ],
+    )?.autoType,
+    'line',
+  )
+})
+
+test('picks a bar chart for categories', () => {
+  assert.equal(
+    chartPoints(
+      ['customer', 'total'],
+      [
+        ['Sita', 1200],
+        ['Ram', 100],
+      ],
+    )?.autoType,
+    'bar',
+  )
+  assert.equal(
+    chartPoints(
+      ['id', 'total'],
+      [
+        [1234, 1200],
+        [5678, 100],
+      ],
+    )?.autoType,
+    'bar',
+  )
+})
+
 test('skips null values and caps points', () => {
   const rows: (string | number | null)[][] = Array.from(
     { length: MAX_POINTS + 5 },

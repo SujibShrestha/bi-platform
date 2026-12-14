@@ -16,6 +16,11 @@ def table_columns(table: str) -> list[tuple[str, str]]:
     return [(name, dtype) for name, dtype in rows]
 
 
+def sample_rows(table: str, limit: int = 5) -> dict:
+    # Table name is validated by the caller; limit is an internal constant.
+    return run_sql(f'SELECT * FROM "{SCHEMA}"."{table}" LIMIT {limit}')
+
+
 def run_sql(sql: str) -> dict:
     # The row cap and timeout are enforced here, not trusted to the model.
     wrapped = f"SELECT * FROM (\n{sql}\n) AS _q LIMIT {MAX_ROWS}"

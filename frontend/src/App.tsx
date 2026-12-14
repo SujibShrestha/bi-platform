@@ -2,9 +2,10 @@ import { useRef, useState } from 'react'
 import type { ChangeEvent, FormEvent } from 'react'
 import { MessageSquare } from 'lucide-react'
 
-import { askQuestion, deleteTable, uploadFile } from '@/api'
-import type { AskResult, ColumnProfile } from '@/api'
+import { ApiError, askQuestion, clearSession, deleteTable, getSession, logout, uploadFile } from '@/api'
+import type { AskResult, ColumnProfile, Session } from '@/api'
 import { AppSidebar } from '@/components/app-sidebar'
+import { AuthScreen } from '@/components/auth-screen'
 import { ResultChart } from '@/components/result-chart'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -111,6 +112,7 @@ function ResultTable({ answer }: { answer: AskResult }) {
 
 function App() {
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const [session, setSession] = useState<Session | null>(() => getSession())
   const [chats, setChats] = useState<Chat[]>(() => [createChat()])
   const [activeId, setActiveId] = useState<string>(() => chats[0].id)
   const [file, setFile] = useState<File | null>(null)
@@ -137,6 +139,28 @@ function App() {
     setAskError(null)
     setDeleteError(null)
     if (fileInputRef.current) fileInputRef.current.value = ''
+  }
+
+  function startFreshChats() {
+    const chat = createChat()
+    setChats([chat])
+    setActiveId(chat.id)
+  }
+
+  function endSession() {
+    clearSession()
+    setSession(null)
+    startFreshChats()
+    resetInputs()
+  }
+
+  async function handleLogout() {
+    try {
+      await logout()
+    } catch {
+      // Token may already be dead; local cleanup still applies.
+    }
+    endSession()
   }
 
   function handleNew() {
@@ -167,6 +191,10 @@ function App() {
       setActiveId((current) => (current === id ? next[0].id : current))
       resetInputs()
     } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        endSession()
+        return
+      }
       setDeleteError(err instanceof Error ? err.message : 'Could not delete this chat.')
     } finally {
       setDeletingId(null)
@@ -198,6 +226,10 @@ function App() {
       setFile(null)
       if (fileInputRef.current) fileInputRef.current.value = ''
     } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        endSession()
+        return
+      }
       setUploadError(err instanceof Error ? err.message : 'Upload failed.')
     } finally {
       setUploadingFor(null)
@@ -224,10 +256,18 @@ function App() {
       }))
       setQuestion('')
     } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        endSession()
+        return
+      }
       setAskError(err instanceof Error ? err.message : 'Could not answer that.')
     } finally {
       setAskingFor(null)
     }
+  }
+
+  if (!session) {
+    return <AuthScreen onAuthenticated={setSession} />
   }
 
   return (
@@ -246,11 +286,19 @@ function App() {
             <SidebarTrigger className="-ml-1" />
             <span className="h-4 w-px bg-border" />
             <h1 className="truncate text-sm font-medium">{active.title}</h1>
-            {active.dataset && (
-              <span className="ml-auto hidden font-mono text-xs text-muted-foreground sm:inline">
-                ws_1.{active.dataset.table}
+            <div className="ml-auto flex shrink-0 items-center gap-3">
+              {active.dataset && (
+                <span className="hidden font-mono text-xs text-muted-foreground sm:inline">
+                  ws_1.{active.dataset.table}
+                </span>
+              )}
+              <span className="hidden max-w-40 truncate text-xs text-muted-foreground sm:inline">
+                {session.email}
               </span>
-            )}
+              <Button type="button" variant="outline" size="sm" onClick={handleLogout}>
+                Sign out
+              </Button>
+            </div>
           </header>
 
           <div className="flex min-h-0 flex-1 flex-col">

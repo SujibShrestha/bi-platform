@@ -1,9 +1,10 @@
 import logging
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from app.services.ai import analyze
+from app.services.auth import current_user, owns_dataset
 from app.services.reader import sample_rows, table_columns
 from app.services.sql import valid_identifier
 
@@ -17,9 +18,13 @@ class AskRequest(BaseModel):
 
 
 @router.post("/ask")
-def ask(req: AskRequest):
+def ask(req: AskRequest, user: dict = Depends(current_user)):
     if not valid_identifier(req.table):
         raise HTTPException(status_code=400, detail="Bad table name")
+
+    # Not-owned is reported as missing so table names don't leak across users.
+    if not owns_dataset(user["id"], req.table):
+        raise HTTPException(status_code=404, detail="Table not found")
 
     columns = table_columns(req.table)
     if not columns:

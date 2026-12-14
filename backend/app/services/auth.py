@@ -48,7 +48,7 @@ def token_hash(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
-def init_auth_tables() -> None:
+def init_tables() -> None:
     with direct_engine.begin() as conn:
         conn.execute(
             text(
@@ -77,12 +77,46 @@ def init_auth_tables() -> None:
         conn.execute(
             text(
                 """
-                CREATE TABLE IF NOT EXISTS app_datasets (
-                    table_name TEXT PRIMARY KEY,
+                CREATE TABLE IF NOT EXISTS app_chats (
+                    id BIGSERIAL PRIMARY KEY,
                     user_id BIGINT NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
+                    title TEXT NOT NULL DEFAULT 'New chat',
                     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
                 )
                 """
+            )
+        )
+        conn.execute(
+            text(
+                """
+                CREATE TABLE IF NOT EXISTS app_datasets (
+                    table_name TEXT PRIMARY KEY,
+                    user_id BIGINT NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
+                    chat_id BIGINT REFERENCES app_chats(id) ON DELETE CASCADE,
+                    row_count INTEGER,
+                    column_profile JSONB,
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+                )
+                """
+            )
+        )
+        # Upgrade tables created before chats existed.
+        conn.execute(
+            text(
+                "ALTER TABLE app_datasets ADD COLUMN IF NOT EXISTS chat_id BIGINT "
+                "REFERENCES app_chats(id) ON DELETE CASCADE"
+            )
+        )
+        conn.execute(
+            text("ALTER TABLE app_datasets ADD COLUMN IF NOT EXISTS row_count INTEGER")
+        )
+        conn.execute(
+            text("ALTER TABLE app_datasets ADD COLUMN IF NOT EXISTS column_profile JSONB")
+        )
+        conn.execute(
+            text(
+                "CREATE INDEX IF NOT EXISTS app_datasets_chat_idx "
+                "ON app_datasets(chat_id)"
             )
         )
 
@@ -173,28 +207,3 @@ def current_user(
             headers={"WWW-Authenticate": "Bearer"},
         )
     return user
-
-
-def register_dataset(user_id: int, table: str) -> None:
-    with direct_engine.begin() as conn:
-        conn.execute(
-            text("INSERT INTO app_datasets (table_name, user_id) VALUES (:t, :u)"),
-            {"t": table, "u": user_id},
-        )
-
-
-def owns_dataset(user_id: int, table: str) -> bool:
-    with direct_engine.connect() as conn:
-        row = conn.execute(
-            text("SELECT 1 FROM app_datasets WHERE table_name = :t AND user_id = :u"),
-            {"t": table, "u": user_id},
-        ).first()
-    return row is not None
-
-
-def unregister_dataset(user_id: int, table: str) -> None:
-    with direct_engine.begin() as conn:
-        conn.execute(
-            text("DELETE FROM app_datasets WHERE table_name = :t AND user_id = :u"),
-            {"t": table, "u": user_id},
-        )

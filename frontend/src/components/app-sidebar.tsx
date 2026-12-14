@@ -1,6 +1,17 @@
 import { Database, MessageSquare, Plus, X } from 'lucide-react'
 
 import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from '@/components/ui/alert-dialog'
+import {
   Sidebar,
   SidebarContent,
   SidebarFooter,
@@ -19,10 +30,10 @@ import type { Chat } from '@/types'
 
 type AppSidebarProps = {
   chats: Chat[]
-  activeId: string
-  onSelect: (id: string) => void
+  activeId: number | null
+  onSelect: (id: number) => void
   onNew: () => void
-  onDelete: (id: string) => void
+  onDelete: (id: number) => void
 }
 
 export function AppSidebar({ chats, activeId, onSelect, onNew, onDelete }: AppSidebarProps) {
@@ -56,14 +67,33 @@ export function AppSidebar({ chats, activeId, onSelect, onNew, onDelete }: AppSi
                     <MessageSquare />
                     <span>{chat.title}</span>
                   </SidebarMenuButton>
-                  <SidebarMenuAction
-                    showOnHover
-                    onClick={() => onDelete(chat.id)}
-                    title="Delete chat"
-                  >
-                    <X />
-                    <span className="sr-only">Delete chat</span>
-                  </SidebarMenuAction>
+                  <AlertDialog>
+                    <AlertDialogTrigger asChild>
+                      <SidebarMenuAction showOnHover title="Delete chat">
+                        <X />
+                        <span className="sr-only">Delete chat</span>
+                      </SidebarMenuAction>
+                    </AlertDialogTrigger>
+                    <AlertDialogContent>
+                      <AlertDialogHeader>
+                        <AlertDialogTitle>Delete “{chat.title}”?</AlertDialogTitle>
+                        <AlertDialogDescription>
+                          {chat.dataset
+                            ? 'This removes the chat and drops its uploaded table. This cannot be undone.'
+                            : 'This removes the chat. This cannot be undone.'}
+                        </AlertDialogDescription>
+                      </AlertDialogHeader>
+                      <AlertDialogFooter>
+                        <AlertDialogCancel>Cancel</AlertDialogCancel>
+                        <AlertDialogAction
+                          variant="destructive"
+                          onClick={() => onDelete(chat.id)}
+                        >
+                          Delete
+                        </AlertDialogAction>
+                      </AlertDialogFooter>
+                    </AlertDialogContent>
+                  </AlertDialog>
                 </SidebarMenuItem>
               ))}
             </SidebarMenu>
@@ -73,7 +103,7 @@ export function AppSidebar({ chats, activeId, onSelect, onNew, onDelete }: AppSi
 
       <SidebarFooter>
         <p className="px-2 py-1 text-xs text-sidebar-foreground/60">
-          Chats live in this browser session only.
+          Chats and files are saved. Questions stay in this browser session.
         </p>
       </SidebarFooter>
 

@@ -13,6 +13,12 @@ export type UploadResult = {
   columns: ColumnProfile[]
 }
 
+export type ChatRecord = {
+  id: number
+  title: string
+  dataset: UploadResult | null
+}
+
 export type AskResult = {
   answer: string
   sql: string | null
@@ -96,10 +102,23 @@ export async function logout(): Promise<void> {
   }
 }
 
-export function uploadFile(file: File): Promise<UploadResult> {
+export function uploadFile(chatId: number, file: File): Promise<UploadResult> {
   const body = new FormData()
+  body.append('chat_id', String(chatId))
   body.append('file', file)
   return request<UploadResult>('/upload', { method: 'POST', body })
+}
+
+export function listChats(): Promise<ChatRecord[]> {
+  return request<ChatRecord[]>('/chats')
+}
+
+export function createChat(): Promise<ChatRecord> {
+  return request<ChatRecord>('/chats', { method: 'POST' })
+}
+
+export function deleteChat(id: number): Promise<void> {
+  return request<void>(`/chats/${id}`, { method: 'DELETE' })
 }
 
 export function askQuestion(table: string, question: string): Promise<AskResult> {
@@ -108,8 +127,4 @@ export function askQuestion(table: string, question: string): Promise<AskResult>
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ table, question }),
   })
-}
-
-export function deleteTable(table: string): Promise<void> {
-  return request<void>(`/tables/${encodeURIComponent(table)}`, { method: 'DELETE' })
 }

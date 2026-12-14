@@ -1,8 +1,18 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { ChangeEvent, FormEvent } from 'react'
 import { MessageSquare } from 'lucide-react'
 
-import { ApiError, askQuestion, clearSession, deleteTable, getSession, logout, uploadFile } from '@/api'
+import {
+  ApiError,
+  askQuestion,
+  clearSession,
+  createChat,
+  deleteChat,
+  getSession,
+  listChats,
+  logout,
+  uploadFile,
+} from '@/api'
 import type { AskResult, ColumnProfile, Session } from '@/api'
 import { AppSidebar } from '@/components/app-sidebar'
 import { AuthScreen } from '@/components/auth-screen'
@@ -19,7 +29,7 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import { createChat } from '@/types'
+import { toChat } from '@/types'
 import type { Chat } from '@/types'
 
 const rowFormat = new Intl.NumberFormat()
@@ -113,22 +123,52 @@ function ResultTable({ answer }: { answer: AskResult }) {
 function App() {
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [session, setSession] = useState<Session | null>(() => getSession())
-  const [chats, setChats] = useState<Chat[]>(() => [createChat()])
-  const [activeId, setActiveId] = useState<string>(() => chats[0].id)
+  const [chats, setChats] = useState<Chat[]>([])
+  const [chatsLoading, setChatsLoading] = useState(() => getSession() !== null)
+  const [activeId, setActiveId] = useState<number | null>(null)
   const [file, setFile] = useState<File | null>(null)
-  const [uploadingFor, setUploadingFor] = useState<string | null>(null)
+  const [uploadingFor, setUploadingFor] = useState<number | null>(null)
   const [uploadError, setUploadError] = useState<string | null>(null)
   const [question, setQuestion] = useState('')
-  const [askingFor, setAskingFor] = useState<string | null>(null)
+  const [askingFor, setAskingFor] = useState<number | null>(null)
   const [askError, setAskError] = useState<string | null>(null)
-  const [deletingId, setDeletingId] = useState<string | null>(null)
+  const [deletingId, setDeletingId] = useState<number | null>(null)
   const [deleteError, setDeleteError] = useState<string | null>(null)
 
   const active = chats.find((chat) => chat.id === activeId) ?? chats[0]
-  const isUploading = uploadingFor === active.id
-  const isAsking = askingFor === active.id
 
-  function updateChat(id: string, update: (chat: Chat) => Chat) {
+  useEffect(() => {
+    if (!session) return
+
+    let cancelled = false
+    listChats()
+      .then((records) => {
+        if (cancelled) return
+        const loaded = records.map(toChat)
+        setChats(loaded)
+        setActiveId(loaded[0]?.id ?? null)
+      })
+      .catch((err) => {
+        if (cancelled) return
+        if (err instanceof ApiError && err.status === 401) {
+          clearSession()
+          setSession(null)
+          setChats([])
+          setActiveId(null)
+          return
+        }
+        setDeleteError(err instanceof Error ? err.message : 'Could not load chats.')
+      })
+      .finally(() => {
+        if (!cancelled) setChatsLoading(false)
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [session])
+
+  function updateChat(id: number, update: (chat: Chat) => Chat) {
     setChats((prev) => prev.map((chat) => (chat.id === id ? update(chat) : chat)))
   }
 
@@ -141,16 +181,11 @@ function App() {
     if (fileInputRef.current) fileInputRef.current.value = ''
   }
 
-  function startFreshChats() {
-    const chat = createChat()
-    setChats([chat])
-    setActiveId(chat.id)
-  }
-
   function endSession() {
     clearSession()
     setSession(null)
-    startFreshChats()
+    setChats([])
+    setActiveId(null)
     resetInputs()
   }
 
@@ -163,32 +198,43 @@ function App() {
     endSession()
   }
 
-  function handleNew() {
-    const chat = createChat()
-    setChats((prev) => [chat, ...prev])
-    setActiveId(chat.id)
-    resetInputs()
+  function handleAuthenticated(next: Session) {
+    setDeleteError(null)
+    setChatsLoading(true)
+    setSession(next)
   }
 
-  function handleSelect(id: string) {
+  async function handleNew() {
+    setDeleteError(null)
+    try {
+      const record = await createChat()
+      setChats((prev) => [toChat(record), ...prev])
+      setActiveId(record.id)
+      resetInputs()
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        endSession()
+        return
+      }
+      setDeleteError(err instanceof Error ? err.message : 'Could not create a chat.')
+    }
+  }
+
+  function handleSelect(id: number) {
     setActiveId(id)
     resetInputs()
   }
 
-  async function handleDelete(id: string) {
-    const chat = chats.find((item) => item.id === id)
-    if (!chat || deletingId) return
+  async function handleDelete(id: number) {
+    if (deletingId) return
 
     setDeletingId(id)
     setDeleteError(null)
     try {
-      // Drop the chat's table before removing it, so no orphan data is left behind.
-      if (chat.dataset) await deleteTable(chat.dataset.table)
-
+      await deleteChat(id)
       const remaining = chats.filter((item) => item.id !== id)
-      const next = remaining.length > 0 ? remaining : [createChat()]
-      setChats(next)
-      setActiveId((current) => (current === id ? next[0].id : current))
+      setChats(remaining)
+      setActiveId((current) => (current === id ? (remaining[0]?.id ?? null) : current))
       resetInputs()
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
@@ -215,13 +261,13 @@ function App() {
 
   async function handleUpload(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!file) return
+    if (!file || !active) return
 
     const chatId = active.id
     setUploadingFor(chatId)
     setUploadError(null)
     try {
-      const dataset = await uploadFile(file)
+      const dataset = await uploadFile(chatId, file)
       updateChat(chatId, (chat) => ({ ...chat, dataset, title: dataset.table }))
       setFile(null)
       if (fileInputRef.current) fileInputRef.current.value = ''
@@ -239,7 +285,7 @@ function App() {
   async function handleAsk(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const text = question.trim()
-    if (!active.dataset || !text) return
+    if (!active?.dataset || !text) return
 
     const chatId = active.id
     const table = active.dataset.table
@@ -267,8 +313,27 @@ function App() {
   }
 
   if (!session) {
-    return <AuthScreen onAuthenticated={setSession} />
+    return <AuthScreen onAuthenticated={handleAuthenticated} />
   }
+
+  if (!active) {
+    return (
+      <main className="flex min-h-svh flex-col items-center justify-center gap-3 p-4">
+        <p className="text-sm text-muted-foreground">
+          {chatsLoading ? 'Loading chats…' : 'No chats yet.'}
+        </p>
+        {!chatsLoading && <Button onClick={handleNew}>New chat</Button>}
+        {deleteError && (
+          <p role="alert" className="text-sm text-destructive">
+            {deleteError}
+          </p>
+        )}
+      </main>
+    )
+  }
+
+  const isUploading = uploadingFor === active.id
+  const isAsking = askingFor === active.id
 
   return (
     <TooltipProvider>

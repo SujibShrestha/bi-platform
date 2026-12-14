@@ -4,7 +4,8 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from app.services.ai import analyze
-from app.services.auth import current_user, owns_dataset
+from app.services.auth import current_user
+from app.services.chats import owns_dataset
 from app.services.reader import sample_rows, table_columns
 from app.services.sql import valid_identifier
 

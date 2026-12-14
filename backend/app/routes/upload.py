@@ -1,4 +1,4 @@
-from fastapi import APIRouter, UploadFile, HTTPException, Depends
+from fastapi import APIRouter, UploadFile, HTTPException, Depends, Form
 import pandas as pd
 import re
 import logging
@@ -6,7 +6,8 @@ import zipfile
 from xlrd.biffh import XLRDError
 logger = logging.getLogger(__name__)
 
-from app.services.auth import current_user, register_dataset
+from app.services.auth import current_user
+from app.services.chats import chat_dataset, register_dataset
 from app.services.ingestion import allowed_file, load_table, clean_name
 from app.services.loader import load_df, unique_table_name
 from app.services.profiler import profile_dataframe
@@ -23,13 +24,23 @@ def table_name_from(filename: str | None) -> str:
     return name
 
 @router.post("/upload")
-def upload(file: UploadFile, user: dict = Depends(current_user)):
+def upload(
+    file: UploadFile,
+    chat_id: int = Form(...),
+    user: dict = Depends(current_user),
+):
     filename = file.filename or ""
     if not allowed_file(filename):
         raise HTTPException(
             status_code=400,
             detail="Only .csv, .xlsx, or .xls files are allowed.",
         )
+
+    chat = chat_dataset(user["id"], chat_id)
+    if chat is None:
+        raise HTTPException(status_code=404, detail="Chat not found")
+    if chat.table_name:
+        raise HTTPException(status_code=409, detail="This chat already has a file.")
 
     try:
         df = load_table(file.file, filename)
@@ -45,13 +56,14 @@ def upload(file: UploadFile, user: dict = Depends(current_user)):
         raise HTTPException(status_code=400, detail="Could not read this file as a spreadsheet.")
 
     base = table_name_from(filename)   # raises its own 400
+    profile = profile_dataframe(df)
 
     try:
         table = unique_table_name("ws_1", base)   # TODO: hardcoded workspace
         load_df(df, "ws_1", table)
-        register_dataset(user["id"], table)
+        register_dataset(user["id"], chat_id, table, len(df), profile)
     except Exception:
         logger.exception("Failed to store dataset %s", base)
         raise HTTPException(status_code=500, detail="Could not store the dataset.")
 
-    return {"table": table, "rows": len(df), "columns": profile_dataframe(df)}
+    return {"table": table, "rows": len(df), "columns": profile}

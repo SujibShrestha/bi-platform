@@ -1,4 +1,4 @@
-import type { AskResult, UploadResult } from '@/api'
+import type { AskResult, ChatRecord } from '@/api'
 
 export type ChatMessage = {
   id: string
@@ -6,18 +6,8 @@ export type ChatMessage = {
   answer: AskResult
 }
 
-export type Chat = {
-  id: string
-  title: string
-  dataset: UploadResult | null
-  messages: ChatMessage[]
-}
+export type Chat = ChatRecord & { messages: ChatMessage[] }
 
-export function createChat(): Chat {
-  return {
-    id: crypto.randomUUID(),
-    title: 'New chat',
-    dataset: null,
-    messages: [],
-  }
+export function toChat(record: ChatRecord): Chat {
+  return { ...record, messages: [] }
 }

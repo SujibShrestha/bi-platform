@@ -1,5 +1,13 @@
 import re #removes symbol
+from pathlib import Path
+
 import pandas as pd
+
+ALLOWED_EXTENSIONS = {".csv", ".xlsx", ".xls"}
+
+
+def allowed_file(filename: str) -> bool:
+    return Path(filename).suffix.lower() in ALLOWED_EXTENSIONS
 
 def clean_name(name:str,position:int)->str:
     name = name.lower()
@@ -68,3 +76,10 @@ def clean_dataframe(df: pd.DataFrame) -> pd.DataFrame:
 
 def load_csv(path: str) -> pd.DataFrame:
     return clean_dataframe(pd.read_csv(path))
+
+
+def load_table(file, filename: str) -> pd.DataFrame:
+    # shortcut: only the first sheet of a workbook is imported
+    if Path(filename).suffix.lower() == ".csv":
+        return clean_dataframe(pd.read_csv(file))
+    return clean_dataframe(pd.read_excel(file, sheet_name=0))

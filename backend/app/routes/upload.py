@@ -2,9 +2,11 @@ from fastapi import APIRouter, UploadFile, HTTPException
 import pandas as pd
 import re
 import logging
+import zipfile
+from xlrd.biffh import XLRDError
 logger = logging.getLogger(__name__)
 
-from app.services.ingestion import  clean_dataframe, clean_name
+from app.services.ingestion import allowed_file, load_table, clean_name
 from app.services.loader import load_df, unique_table_name
 from app.services.profiler import profile_dataframe
 
@@ -22,13 +24,24 @@ def table_name_from(filename: str | None) -> str:
 @router.post("/upload")
 def upload(file: UploadFile):
     filename = file.filename or ""
-    if not filename.lower().endswith(".csv"):
-        raise HTTPException(status_code=400, detail="Only .csv files are allowed.")
+    if not allowed_file(filename):
+        raise HTTPException(
+            status_code=400,
+            detail="Only .csv, .xlsx, or .xls files are allowed.",
+        )
 
     try:
-        df = clean_dataframe(pd.read_csv(file.file))
-    except (pd.errors.EmptyDataError, pd.errors.ParserError, UnicodeDecodeError):
-        raise HTTPException(status_code=400, detail="Could not read this file as a CSV.")
+        df = load_table(file.file, filename)
+    except (
+        pd.errors.EmptyDataError,
+        pd.errors.ParserError,
+        UnicodeDecodeError,
+        ValueError,
+        OSError,
+        zipfile.BadZipFile,
+        XLRDError,
+    ):
+        raise HTTPException(status_code=400, detail="Could not read this file as a spreadsheet.")
 
     base = table_name_from(filename)   # raises its own 400
 

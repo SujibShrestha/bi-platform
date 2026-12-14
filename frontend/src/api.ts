@@ -35,7 +35,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return res.json()
 }
 
-export function uploadCsv(file: File): Promise<UploadResult> {
+export function uploadFile(file: File): Promise<UploadResult> {
   const body = new FormData()
   body.append('file', file)
   return request<UploadResult>('/upload', { method: 'POST', body })

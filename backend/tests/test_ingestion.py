@@ -1,5 +1,7 @@
-from app.services.ingestion import clean_name, try_numeric
+from app.services.ingestion import allowed_file, clean_name, load_table, try_numeric
 import pandas as pd
+from io import BytesIO
+from openpyxl import Workbook
 
 def test_basic():
     assert clean_name("Order Date ($)", 1) == "order_date"
@@ -40,3 +42,33 @@ def test_zip_codes_keep_leading_zeros():
 def test_decimal_with_leading_zero_converts():
     result = try_numeric(pd.Series(["0.5", "100", "25"]))
     assert result.iloc[0] == 0.5
+
+
+def test_allowed_file_types():
+    assert allowed_file("sales.csv")
+    assert allowed_file("Sales.XLSX")
+    assert allowed_file("legacy.xls")
+    assert not allowed_file("notes.txt")
+    assert not allowed_file("macro.xlsm")
+    assert not allowed_file("data.csv.exe")
+    assert not allowed_file("sales")
+
+
+def test_load_table_reads_csv():
+    df = load_table(BytesIO(b'Sales $,Name\n"1,200",Ram\n'), "sales.csv")
+    assert list(df.columns) == ["sales", "name"]
+    assert df["sales"].iloc[0] == 1200
+
+
+def test_load_table_reads_first_excel_sheet():
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.append(["Sales $", "Name"])
+    sheet.append(["1,200", "Ram"])
+    buffer = BytesIO()
+    workbook.save(buffer)
+    buffer.seek(0)
+
+    df = load_table(buffer, "sales.xlsx")
+    assert list(df.columns) == ["sales", "name"]
+    assert df["sales"].iloc[0] == 1200

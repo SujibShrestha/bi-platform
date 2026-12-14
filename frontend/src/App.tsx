@@ -2,9 +2,10 @@ import { useRef, useState } from 'react'
 import type { ChangeEvent, FormEvent } from 'react'
 import { MessageSquare } from 'lucide-react'
 
-import { askQuestion, deleteTable, uploadCsv } from '@/api'
+import { askQuestion, deleteTable, uploadFile } from '@/api'
 import type { AskResult, ColumnProfile } from '@/api'
 import { AppSidebar } from '@/components/app-sidebar'
+import { ResultChart } from '@/components/result-chart'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { SidebarInset, SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar'
@@ -173,7 +174,14 @@ function App() {
   }
 
   function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
-    setFile(event.target.files?.[0] ?? null)
+    const picked = event.target.files?.[0] ?? null
+    if (picked && !/\.(csv|xlsx|xls)$/i.test(picked.name)) {
+      setFile(null)
+      setUploadError('Only .csv, .xlsx, or .xls files are supported.')
+      event.target.value = ''
+      return
+    }
+    setFile(picked)
     setUploadError(null)
   }
 
@@ -185,7 +193,7 @@ function App() {
     setUploadingFor(chatId)
     setUploadError(null)
     try {
-      const dataset = await uploadCsv(file)
+      const dataset = await uploadFile(file)
       updateChat(chatId, (chat) => ({ ...chat, dataset, title: dataset.table }))
       setFile(null)
       if (fileInputRef.current) fileInputRef.current.value = ''
@@ -258,19 +266,20 @@ function App() {
                 )}
                 {!active.dataset ? (
                   <div className="rounded-lg border p-6">
-                    <h2 className="text-base font-semibold">Upload a CSV</h2>
+                    <h2 className="text-base font-semibold">Upload a file</h2>
                     <p className="mt-1 text-sm text-muted-foreground">
-                      The file becomes a table in this chat. Then ask questions about it.
+                      CSV or Excel (.xlsx, .xls). The file becomes a table in this chat, then ask
+                      questions about it.
                     </p>
                     <form onSubmit={handleUpload} className="mt-4 flex flex-col gap-3">
                       <label htmlFor="csv-file" className="sr-only">
-                        CSV file
+                        CSV or Excel file
                       </label>
                       <Input
                         ref={fileInputRef}
                         id="csv-file"
                         type="file"
-                        accept=".csv,text/csv"
+                        accept=".csv,.xlsx,.xls,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
                         onChange={handleFileChange}
                         disabled={isUploading}
                         className="h-10 cursor-pointer file:mr-3 file:rounded-md file:border-0 file:bg-secondary file:px-3 file:py-1 file:text-xs file:font-medium file:text-secondary-foreground"
@@ -322,6 +331,10 @@ function App() {
                         <pre className="overflow-x-auto rounded-md border bg-muted/50 p-3 font-mono text-xs leading-relaxed">
                           <code>{message.answer.sql}</code>
                         </pre>
+                        <ResultChart
+                          columns={message.answer.columns}
+                          rows={message.answer.rows}
+                        />
                         <ResultTable answer={message.answer} />
                       </div>
                     ))}

@@ -60,7 +60,12 @@ def chat_dataset(user_id: int, chat_id: int):
 
 
 def register_dataset(
-    user_id: int, chat_id: int, table: str, rows: int, columns: list[dict]
+    user_id: int,
+    chat_id: int,
+    table: str,
+    rows: int,
+    columns: list[dict],
+    title: str,
 ) -> None:
     with direct_engine.begin() as conn:
         conn.execute(
@@ -81,7 +86,7 @@ def register_dataset(
             text(
                 "UPDATE app_chats SET title = :t WHERE id = :c AND user_id = :u"
             ),
-            {"t": table, "c": chat_id, "u": user_id},
+            {"t": title, "c": chat_id, "u": user_id},
         )
 
 

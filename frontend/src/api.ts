@@ -7,17 +7,19 @@ export type ColumnProfile = {
   max: number | null
 }
 
-export type UploadResult = {
+export type Dataset = {
   schema: string
   table: string
   rows: number
   columns: ColumnProfile[]
 }
 
+export type UploadResult = Dataset & { title: string }
+
 export type ChatRecord = {
   id: number
   title: string
-  dataset: UploadResult | null
+  dataset: Dataset | null
 }
 
 export type AskResult = {

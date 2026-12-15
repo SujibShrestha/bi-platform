@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ChangeEvent, FormEvent } from 'react'
-import { MessageSquare } from 'lucide-react'
+import { LoaderCircle, MessageSquare } from 'lucide-react'
 
 import {
   ApiError,
@@ -122,10 +122,12 @@ function ResultTable({ answer }: { answer: AskResult }) {
 
 function App() {
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const messagesEndRef = useRef<HTMLDivElement>(null)
   const [session, setSession] = useState<Session | null>(() => getSession())
   const [chats, setChats] = useState<Chat[]>([])
   const [chatsLoading, setChatsLoading] = useState(() => getSession() !== null)
   const [activeId, setActiveId] = useState<number | null>(null)
+  const [creatingChat, setCreatingChat] = useState(false)
   const [file, setFile] = useState<File | null>(null)
   const [uploadingFor, setUploadingFor] = useState<number | null>(null)
   const [uploadError, setUploadError] = useState<string | null>(null)
@@ -136,6 +138,11 @@ function App() {
   const [deleteError, setDeleteError] = useState<string | null>(null)
 
   const active = chats.find((chat) => chat.id === activeId) ?? chats[0]
+  const messageCount = active?.messages.length ?? 0
+
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ block: 'end', behavior: 'smooth' })
+  }, [activeId, messageCount, askingFor])
 
   useEffect(() => {
     if (!session) return
@@ -205,6 +212,9 @@ function App() {
   }
 
   async function handleNew() {
+    if (creatingChat) return
+
+    setCreatingChat(true)
     setDeleteError(null)
     try {
       const record = await createChat()
@@ -217,6 +227,8 @@ function App() {
         return
       }
       setDeleteError(err instanceof Error ? err.message : 'Could not create a chat.')
+    } finally {
+      setCreatingChat(false)
     }
   }
 
@@ -225,8 +237,8 @@ function App() {
     resetInputs()
   }
 
-  async function handleDelete(id: number) {
-    if (deletingId) return
+  async function handleDelete(id: number): Promise<boolean> {
+    if (deletingId) return false
 
     setDeletingId(id)
     setDeleteError(null)
@@ -235,13 +247,15 @@ function App() {
       const remaining = chats.filter((item) => item.id !== id)
       setChats(remaining)
       setActiveId((current) => (current === id ? (remaining[0]?.id ?? null) : current))
-      resetInputs()
+      if (id === activeId) resetInputs()
+      return true
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         endSession()
-        return
+        return false
       }
       setDeleteError(err instanceof Error ? err.message : 'Could not delete this chat.')
+      return false
     } finally {
       setDeletingId(null)
     }
@@ -268,7 +282,7 @@ function App() {
     setUploadError(null)
     try {
       const dataset = await uploadFile(chatId, file)
-      updateChat(chatId, (chat) => ({ ...chat, dataset, title: dataset.table }))
+      updateChat(chatId, (chat) => ({ ...chat, dataset, title: dataset.title }))
       setFile(null)
       if (fileInputRef.current) fileInputRef.current.value = ''
     } catch (err) {
@@ -315,31 +329,18 @@ function App() {
     return <AuthScreen onAuthenticated={handleAuthenticated} />
   }
 
-  if (!active) {
-    return (
-      <main className="flex min-h-svh flex-col items-center justify-center gap-3 p-4">
-        <p className="text-sm text-muted-foreground">
-          {chatsLoading ? 'Loading chats…' : 'No chats yet.'}
-        </p>
-        {!chatsLoading && <Button onClick={handleNew}>New chat</Button>}
-        {deleteError && (
-          <p role="alert" className="text-sm text-destructive">
-            {deleteError}
-          </p>
-        )}
-      </main>
-    )
-  }
-
-  const isUploading = uploadingFor === active.id
-  const isAsking = askingFor === active.id
+  const isUploading = active ? uploadingFor === active.id : false
+  const isAsking = active ? askingFor === active.id : false
 
   return (
     <TooltipProvider>
       <SidebarProvider>
         <AppSidebar
           chats={chats}
-          activeId={active.id}
+          activeId={active?.id ?? null}
+          loading={chatsLoading}
+          creating={creatingChat}
+          deletingId={deletingId}
           onSelect={handleSelect}
           onNew={handleNew}
           onDelete={handleDelete}
@@ -349,9 +350,9 @@ function App() {
           <header className="flex h-14 shrink-0 items-center gap-2 border-b px-4">
             <SidebarTrigger className="-ml-1" />
             <span className="h-4 w-px bg-border" />
-            <h1 className="truncate text-sm font-medium">{active.title}</h1>
+            <h1 className="truncate text-sm font-medium">{active?.title ?? 'Chats'}</h1>
             <div className="ml-auto flex shrink-0 items-center gap-3">
-              {active.dataset && (
+              {active?.dataset && (
                 <span className="hidden font-mono text-xs text-muted-foreground sm:inline">
                   {active.dataset.schema}.{active.dataset.table}
                 </span>
@@ -365,7 +366,8 @@ function App() {
             </div>
           </header>
 
-          <div className="flex min-h-0 flex-1 flex-col">
+          {active ? (
+            <div className="flex min-h-0 flex-1 flex-col">
             <div className="flex-1 overflow-y-auto">
               <div className="mx-auto flex w-full max-w-4xl flex-col gap-6 p-4 md:p-6">
                 {deleteError && (
@@ -455,6 +457,7 @@ function App() {
                         )}
                       </div>
                     ))}
+                    <div ref={messagesEndRef} />
                   </>
                 )}
               </div>
@@ -491,7 +494,38 @@ function App() {
                 )}
               </form>
             )}
-          </div>
+            </div>
+          ) : (
+            <div className="flex flex-1 flex-col items-center justify-center gap-4 p-6 text-center">
+              {chatsLoading ? (
+                <p className="flex items-center gap-2 text-sm text-muted-foreground">
+                  <LoaderCircle className="size-4 animate-spin" />
+                  Loading chats…
+                </p>
+              ) : (
+                <>
+                  <span className="flex size-12 items-center justify-center rounded-full bg-muted">
+                    <MessageSquare className="size-6 text-muted-foreground" />
+                  </span>
+                  <div className="space-y-1">
+                    <h2 className="text-lg font-semibold">No chats yet</h2>
+                    <p className="max-w-sm text-sm text-muted-foreground">
+                      Create a chat, upload a CSV or Excel file, then ask questions about your
+                      data.
+                    </p>
+                  </div>
+                  <Button onClick={handleNew} disabled={creatingChat}>
+                    {creatingChat ? 'Creating…' : 'New chat'}
+                  </Button>
+                </>
+              )}
+              {deleteError && (
+                <p role="alert" className="text-sm text-destructive">
+                  {deleteError}
+                </p>
+              )}
+            </div>
+          )}
         </SidebarInset>
       </SidebarProvider>
     </TooltipProvider>

@@ -24,6 +24,11 @@ def table_name_from(filename: str | None) -> str:
         raise HTTPException(status_code=400, detail="Bad filename")
     return name
 
+def chat_title_from(filename: str) -> str:
+    stem = filename.rsplit(".", 1)[0]
+    title = re.sub(r"[_\s]+", " ", stem).strip()
+    return title[:80] or "New chat"
+
 @router.post("/upload")
 def upload(
     file: UploadFile,
@@ -57,6 +62,7 @@ def upload(
         raise HTTPException(status_code=400, detail="Could not read this file as a spreadsheet.")
 
     base = table_name_from(filename)   # raises its own 400
+    title = chat_title_from(filename)
     profile = profile_dataframe(df)
     schema = user_schema(user["id"])
     role = user_role(user["id"])
@@ -64,9 +70,15 @@ def upload(
     try:
         table = unique_table_name(schema, base)
         load_df(df, schema, table, role)
-        register_dataset(user["id"], chat_id, table, len(df), profile)
+        register_dataset(user["id"], chat_id, table, len(df), profile, title)
     except Exception:
         logger.exception("Failed to store dataset %s", base)
         raise HTTPException(status_code=500, detail="Could not store the dataset.")
 
-    return {"schema": schema, "table": table, "rows": len(df), "columns": profile}
+    return {
+        "schema": schema,
+        "table": table,
+        "title": title,
+        "rows": len(df),
+        "columns": profile,
+    }

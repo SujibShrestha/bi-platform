@@ -1,6 +1,6 @@
 import pytest
 
-from app.services.sql import prepare_sql, valid_identifier
+from app.services.sql import prepare_sql, user_role, user_schema, valid_identifier
 
 
 def test_accepts_generated_names():
@@ -40,3 +40,9 @@ def test_prepare_sql_rejects_writes():
 def test_prepare_sql_rejects_comment_only_output():
     with pytest.raises(ValueError):
         prepare_sql("-- sorry, I cannot help with that")
+
+
+def test_user_storage_names_are_derived_from_the_user_id():
+    assert user_schema(7) == "u7"
+    assert user_role(7) == "u7_r"
+

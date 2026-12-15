@@ -288,11 +288,10 @@ function App() {
     if (!active?.dataset || !text) return
 
     const chatId = active.id
-    const table = active.dataset.table
     setAskingFor(chatId)
     setAskError(null)
     try {
-      const answer = await askQuestion(table, text)
+      const answer = await askQuestion(chatId, text)
       updateChat(chatId, (chat) => ({
         ...chat,
         messages: [
@@ -354,7 +353,7 @@ function App() {
             <div className="ml-auto flex shrink-0 items-center gap-3">
               {active.dataset && (
                 <span className="hidden font-mono text-xs text-muted-foreground sm:inline">
-                  ws_1.{active.dataset.table}
+                  {active.dataset.schema}.{active.dataset.table}
                 </span>
               )}
               <span className="hidden max-w-40 truncate text-xs text-muted-foreground sm:inline">
@@ -419,7 +418,7 @@ function App() {
                     <div className="rounded-lg border p-4">
                       <div className="flex flex-wrap items-baseline justify-between gap-2">
                         <p className="font-mono text-sm font-medium">
-                          ws_1.{active.dataset.table}
+                          {active.dataset.schema}.{active.dataset.table}
                         </p>
                         <p className="text-xs text-muted-foreground">
                           {rowFormat.format(active.dataset.rows)} rows ·{' '}

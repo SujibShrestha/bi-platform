@@ -11,6 +11,7 @@ from app.services.chats import chat_dataset, register_dataset
 from app.services.ingestion import allowed_file, load_table, clean_name
 from app.services.loader import load_df, unique_table_name
 from app.services.profiler import profile_dataframe
+from app.services.sql import user_role, user_schema
 
 router = APIRouter()
 
@@ -57,13 +58,15 @@ def upload(
 
     base = table_name_from(filename)   # raises its own 400
     profile = profile_dataframe(df)
+    schema = user_schema(user["id"])
+    role = user_role(user["id"])
 
     try:
-        table = unique_table_name("ws_1", base)   # TODO: hardcoded workspace
-        load_df(df, "ws_1", table)
+        table = unique_table_name(schema, base)
+        load_df(df, schema, table, role)
         register_dataset(user["id"], chat_id, table, len(df), profile)
     except Exception:
         logger.exception("Failed to store dataset %s", base)
         raise HTTPException(status_code=500, detail="Could not store the dataset.")
 
-    return {"table": table, "rows": len(df), "columns": profile}
+    return {"schema": schema, "table": table, "rows": len(df), "columns": profile}

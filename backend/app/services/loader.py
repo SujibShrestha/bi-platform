@@ -17,7 +17,8 @@ def create_table_sql(schema: str, table: str, df) -> str:
     cols = ", ".join(f'"{c}" {pg_type(t)}' for c, t in df.dtypes.items())
     return f'CREATE TABLE "{schema}"."{table}" ({cols})'
 
-def load_df(df, schema: str, table: str):
+
+def load_df(df, schema: str, table: str, reader_role: str):
     raw = direct_engine.raw_connection()
     rows_df = df.astype(object).where(df.notna(), None)
     try:
@@ -27,8 +28,13 @@ def load_df(df, schema: str, table: str):
             with cur.copy(f'COPY "{schema}"."{table}" FROM STDIN') as copy:
                 for row in rows_df.itertuples(index=False, name=None):
                     copy.write_row(row)
-            cur.execute(f'GRANT USAGE ON SCHEMA "{schema}" TO llm_reader')
-            cur.execute(f'GRANT SELECT ON "{schema}"."{table}" TO llm_reader')
+            cur.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", (reader_role,))
+            if cur.fetchone() is None:
+                cur.execute(f'CREATE ROLE "{reader_role}" NOLOGIN')
+            cur.execute(f'GRANT USAGE ON SCHEMA "{schema}" TO "{reader_role}"')
+            cur.execute(f'GRANT SELECT ON "{schema}"."{table}" TO "{reader_role}"')
+            # The shared reader role may switch into the per-user role for queries.
+            cur.execute(f'GRANT "{reader_role}" TO llm_reader')
         raw.commit()
     except Exception:
         raw.rollback()

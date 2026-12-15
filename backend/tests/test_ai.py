@@ -54,13 +54,13 @@ def test_runs_sql_as_a_tool_and_returns_rows(monkeypatch):
     monkeypatch.setattr(
         ai,
         "run_sql",
-        lambda sql: executed.append(sql)
+        lambda sql, role: executed.append((sql, role))
         or {"columns": ["customer", "total"], "rows": [["Sita", 1200]]},
     )
 
-    result = ai.analyze("sales", COLUMNS, SAMPLE, "who leads?")
+    result = ai.analyze("u1", "sales", "u1_r", COLUMNS, SAMPLE, "who leads?")
 
-    assert executed == ["SELECT customer, total FROM ws_1.sales"]
+    assert executed == [("SELECT customer, total FROM ws_1.sales", "u1_r")]
     assert result["answer"] == "Sita leads."
     assert result["sql"] == "SELECT customer, total FROM ws_1.sales"
     assert result["rows"] == [["Sita", 1200]]
@@ -78,15 +78,18 @@ def test_answers_without_sql_when_no_data_is_needed(monkeypatch):
         text_response("This dataset lists customers and their totals.")
     )
     monkeypatch.setattr(ai, "_make_client", lambda: client)
-    monkeypatch.setattr(ai, "run_sql", lambda sql: (_ for _ in ()).throw(AssertionError(sql)))
+    monkeypatch.setattr(
+        ai, "run_sql", lambda sql, role: (_ for _ in ()).throw(AssertionError(sql))
+    )
 
-    result = ai.analyze("sales", COLUMNS, SAMPLE, "what is this data about?")
+    result = ai.analyze("u1", "sales", "u1_r", COLUMNS, SAMPLE, "what is this data about?")
 
     assert result["answer"] == "This dataset lists customers and their totals."
     assert result["sql"] is None
     assert result["rows"] == []
     assert len(completions.calls) == 1
     system = completions.calls[0]["messages"][0]["content"]
+    assert '"u1"."sales"' in system
     assert "customer (text)" in system
     assert "Sita" in system
 
@@ -98,9 +101,9 @@ def test_returns_guard_error_to_the_model_instead_of_running_it(monkeypatch):
         text_response("I could not query that."),
     )
     monkeypatch.setattr(ai, "_make_client", lambda: client)
-    monkeypatch.setattr(ai, "run_sql", lambda sql: (_ for _ in ()).throw(AssertionError(sql)))
+    monkeypatch.setattr(ai, "run_sql", lambda sql, role: (_ for _ in ()).throw(AssertionError(sql)))
 
-    result = ai.analyze("sales", COLUMNS, SAMPLE, "delete everything")
+    result = ai.analyze("u1", "sales", "u1_r", COLUMNS, SAMPLE, "delete everything")
 
     assert result["sql"] is None
     tool_messages = [
@@ -119,9 +122,9 @@ def test_forces_a_written_answer_after_too_many_tool_rounds(monkeypatch):
     responses.append(text_response("Here is the summary."))
     client, completions = client_with(*responses)
     monkeypatch.setattr(ai, "_make_client", lambda: client)
-    monkeypatch.setattr(ai, "run_sql", lambda sql: {"columns": ["x"], "rows": [[1]]})
+    monkeypatch.setattr(ai, "run_sql", lambda sql, role: {"columns": ["x"], "rows": [[1]]})
 
-    result = ai.analyze("sales", COLUMNS, SAMPLE, "loop please")
+    result = ai.analyze("u1", "sales", "u1_r", COLUMNS, SAMPLE, "loop please")
 
     assert result["answer"] == "Here is the summary."
     assert result["sql"] == "SELECT 1"

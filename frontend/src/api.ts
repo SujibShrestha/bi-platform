@@ -8,6 +8,7 @@ export type ColumnProfile = {
 }
 
 export type UploadResult = {
+  schema: string
   table: string
   rows: number
   columns: ColumnProfile[]
@@ -121,10 +122,10 @@ export function deleteChat(id: number): Promise<void> {
   return request<void>(`/chats/${id}`, { method: 'DELETE' })
 }
 
-export function askQuestion(table: string, question: string): Promise<AskResult> {
+export function askQuestion(chatId: number, question: string): Promise<AskResult> {
   return request<AskResult>('/ask', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ table, question }),
+    body: JSON.stringify({ chat_id: chatId, question }),
   })
 }

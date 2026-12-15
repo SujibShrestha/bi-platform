@@ -12,7 +12,8 @@ MODEL_ROWS = 30
 SYSTEM_PROMPT = """You are a data analyst inside a BI tool.
 
 You have one tool, run_sql, which executes a single read-only PostgreSQL SELECT
-against the table "ws_1"."{table}".
+against the table "{schema}"."{table}". That is the only table your database
+role can read; queries touching any other table will be rejected.
 
 Columns (name / type):
 {columns}
@@ -89,7 +90,7 @@ def _error_message(call, message: str) -> str:
     return json.dumps({"error": message})
 
 
-def _run_tool(call, messages: list[dict]) -> dict | None:
+def _run_tool(call, messages: list[dict], role: str) -> dict | None:
     try:
         sql = prepare_sql(str(json.loads(call.function.arguments or "{}").get("sql", "")))
     except Exception as exc:
@@ -97,7 +98,7 @@ def _run_tool(call, messages: list[dict]) -> dict | None:
         return None
 
     try:
-        result = run_sql(sql)
+        result = run_sql(sql, role)
     except Exception:
         messages.append(
             _tool_message(call, _error_message(call, "The query failed. Fix the SQL and try again."))
@@ -119,7 +120,14 @@ def _finish(content: str | None, last_query: dict | None) -> dict:
     return {"answer": answer, **base}
 
 
-def analyze(table: str, columns: list[tuple[str, str]], sample: dict, question: str) -> dict:
+def analyze(
+    schema: str,
+    table: str,
+    role: str,
+    columns: list[tuple[str, str]],
+    sample: dict,
+    question: str,
+) -> dict:
     if not settings.groq_api_key:
         raise RuntimeError("GROQ_API_KEY is not set in the backend environment.")
 
@@ -131,7 +139,7 @@ def analyze(table: str, columns: list[tuple[str, str]], sample: dict, question: 
         {
             "role": "system",
             "content": SYSTEM_PROMPT.format(
-                table=table, columns=column_list, sample=sample_text
+                schema=schema, table=table, columns=column_list, sample=sample_text
             ),
         },
         {"role": "user", "content": question},
@@ -164,7 +172,7 @@ def analyze(table: str, columns: list[tuple[str, str]], sample: dict, question: 
         )
         for call in calls:
             if call.function.name == "run_sql":
-                last_query = _run_tool(call, messages) or last_query
+                last_query = _run_tool(call, messages, role) or last_query
             else:
                 messages.append(
                     _tool_message(call, _error_message(call, "Unknown tool."))

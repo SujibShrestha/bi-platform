@@ -8,11 +8,13 @@ from app.routes.auth import router as auth_router
 from app.routes.chats import router as chats_router
 from app.routes.upload import router as upload_router
 from app.services.auth import init_tables
+from app.services.chats import migrate_storage
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_tables()
+    migrate_storage()
     yield
 
 

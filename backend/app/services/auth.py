@@ -90,7 +90,8 @@ def init_tables() -> None:
             text(
                 """
                 CREATE TABLE IF NOT EXISTS app_datasets (
-                    table_name TEXT PRIMARY KEY,
+                    id BIGSERIAL PRIMARY KEY,
+                    table_name TEXT NOT NULL,
                     user_id BIGINT NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
                     chat_id BIGINT REFERENCES app_chats(id) ON DELETE CASCADE,
                     row_count INTEGER,
